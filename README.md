@@ -1,5 +1,17 @@
 # Polars CLI
 
+> **The Polars CLI has moved to the main Polars repository.** It now lives there as
+> [`polars`](https://github.com/pola-rs/polars/tree/main/crates/polars-cli), starting with
+> polars-cli 0.10.0.
+>
+> Install it with `uv tool install polars-cli` or `pipx install polars-cli`, or download a binary
+> from a `polars-cli-*` release on the [Polars releases page](https://github.com/pola-rs/polars/releases),
+> such as [polars-cli 0.10.0](https://github.com/pola-rs/polars/releases/tag/polars-cli-0.10.0).
+> Please open issues and pull requests in [pola-rs/polars](https://github.com/pola-rs/polars).
+>
+> The documentation below is for
+> polars-cli 0.9.0 and earlier.
+
 [![Crates.io](https://img.shields.io/crates/v/polars-cli)](https://crates.io/crates/polars-cli)
 [![PyPI](https://img.shields.io/pypi/v/polars-cli)](https://pypi.org/project/polars-cli/)
 

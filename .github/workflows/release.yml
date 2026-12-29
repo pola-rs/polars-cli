@@ -1,269 +1,137 @@
 name: Release
 
+# Copies a published `polars-cli-<version>` release of pola-rs/polars here, where
+# https://install.polars.io/cli/install.sh finds it. It becomes Latest only after it installs through
+# its own URL, and only if no newer version is. Run it from main:
+#   gh workflow run release.yml --repo pola-rs/polars-cli -f tag=polars-cli-<version>
+# It never changes a published release. Only the first run for a version makes it Latest; a re-run or a
+# later run does not, so it cannot undo a rollback. If the first run failed, once the check passes and
+# no newer version is Latest:
+#   gh release edit <version> --repo pola-rs/polars-cli --latest
+
 on:
   workflow_dispatch:
     inputs:
-      # Latest commit to include with the release. If omitted, use the latest commit on the main branch.
-      sha:
-        description: Commit SHA
+      tag:
+        description: Release of pola-rs/polars, such as polars-cli-0.11.0
         type: string
-      # Build binaries, but do not publish to crates.io / GitHub.
-      dry-run:
-        description: Dry run
-        type: boolean
-        default: false
+        required: true
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: release
+  cancel-in-progress: false
 
-env:
-  PYTHON_VERSION: '3.8'
-  CARGO_INCREMENTAL: 0
-  CARGO_NET_RETRY: 10
-  RUSTUP_MAX_RETRIES: 10
+permissions: {}
 
 defaults:
   run:
     shell: bash
 
+env:
+  GH_REPO: ${{ github.repository }}
+  SOURCE_REPO: pola-rs/polars
+
 jobs:
-  get-version:
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.version.outputs.version }}
-      is-prerelease: ${{ steps.version.outputs.is_prerelease }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.sha }}
-      - name: Get version from Cargo.toml
-        id: version
-        run: |
-          VERSION=$(grep -m 1 -oP 'version = "\K[^"]+' Cargo.toml)
-          if [[ "$VERSION" == *"-"* ]]; then
-            IS_PRERELEASE=true
-          else
-            IS_PRERELEASE=false
-          fi
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "is_prerelease=$IS_PRERELEASE" >> $GITHUB_OUTPUT
-
-  create-sdist:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.sha }}
-
-      # Avoid potential out-of-memory errors
-      - name: Set swap space for Linux
-        uses: pierotofy/set-swap-space@master
-        with:
-          swap-size-gb: 10
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      - name: Create source distribution
-        uses: PyO3/maturin-action@v1
-        with:
-          command: sdist
-          args: --out dist
-
-      - name: Test sdist
-        run: |
-          TOOLCHAIN=$(grep -oP 'channel = "\K[^"]+' rust-toolchain.toml)
-          rustup default $TOOLCHAIN
-          pip install --force-reinstall --verbose dist/*.tar.gz
-          polars --version
-          python -m polars-cli --version
-
-      - name: Upload sdist
-        uses: actions/upload-artifact@v4
-        with:
-          name: dist-sdist
-          path: dist/*.tar.gz
-
-  build-wheels:
-    needs: get-version
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        arch: [x86_64, aarch64]
-        exclude:
-          - os: windows-latest
-            arch: aarch64
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.sha }}
-
-      # Avoid potential out-of-memory errors
-      - name: Set swap space for Linux
-        if: matrix.os == 'ubuntu-latest'
-        uses: pierotofy/set-swap-space@master
-        with:
-          swap-size-gb: 10
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
-      - name: Set Rust target
-        id: target
-        run: |
-          if [ ${{ matrix.os == 'ubuntu-latest'}} = true ]; then
-            VENDOR_SYS=unknown-linux-gnu
-          elif [ ${{ matrix.os == 'macos-latest'}} = true ]; then
-            VENDOR_SYS=apple-darwin
-          else
-            VENDOR_SYS=pc-windows-msvc
-          fi
-          TARGET=${{ matrix.arch }}-$VENDOR_SYS
-          echo "target=$TARGET" >> $GITHUB_OUTPUT
-
-      - name: Add rustup target
-        run: rustup target add ${{ steps.target.outputs.target }}
-
-      - name: Set RUSTFLAGS for x86_64
-        if: matrix.arch == 'x86_64' && matrix.os != 'macos-latest'
-        run: echo "RUSTFLAGS=-C target-feature=+sse3,+ssse3,+sse4.1,+sse4.2,+popcnt,+avx,+avx2,+fma,+bmi1,+bmi2,+lzcnt" >> $GITHUB_ENV
-      - name: Set RUSTFLAGS for x86_64 MacOS
-        if: matrix.arch == 'x86_64' && matrix.os == 'macos-latest'
-        run: echo "RUSTFLAGS=-C target-feature=+sse3,+ssse3,+sse4.1,+sse4.2,+popcnt,+avx,+fma" >> $GITHUB_ENV
-
-      - name: Set jemalloc for aarch64 Linux
-        if: matrix.arch == 'aarch64' && matrix.os == 'ubuntu-latest'
-        run: echo "JEMALLOC_SYS_WITH_LG_PAGE=16" >> $GITHUB_ENV
-
-      - name: Build wheel
-        uses: PyO3/maturin-action@v1
-        with:
-          command: build
-          target: ${{ steps.target.outputs.target }}
-          args: >
-            --release
-            --out dist
-          manylinux: '2_28'
-
-      - name: Test wheel
-        # Only test wheels that match the runner architecture for now
-        if: (matrix.arch == 'x86_64' && matrix.os != 'macos-latest') || (matrix.arch == 'aarch64' && matrix.os == 'macos-latest')
-        run: |
-          pip install dist/*.whl --force-reinstall
-          polars --version
-          python -m polars-cli --version
-
-      - name: Upload wheel
-        uses: actions/upload-artifact@v4
-        with:
-          name: dist-wheel-${{ matrix.os }}-${{ matrix.arch }}
-          path: dist/*.whl
-
-      - name: Archive binary
-        id: archive
-        run: |
-          ARCHIVE_FILENAME=polars-cli-${{ needs.get-version.outputs.version }}-${{ steps.target.outputs.target }}.tar.gz
-          DIR=target/${{ steps.target.outputs.target }}/release
-          tar czvf $ARCHIVE_FILENAME --directory=$DIR polars
-          echo "filename=$ARCHIVE_FILENAME" >> $GITHUB_OUTPUT
-
-      - name: Upload binary
-        uses: actions/upload-artifact@v4
-        with:
-          name: binary-${{ matrix.os }}-${{ matrix.arch }}
-          path: ${{ steps.archive.outputs.filename }}
-
-  publish-to-pypi:
-    needs: [create-sdist, build-wheels]
-    environment:
-      name: release
-      url: https://pypi.org/project/polars-cli
+  publish:
     runs-on: ubuntu-latest
     permissions:
-      id-token: write
-
+      contents: write
+    outputs:
+      version: ${{ steps.source.outputs.version }}
+      new: ${{ steps.publish.outputs.new }}
     steps:
-      - name: Download sdist and wheels
-        uses: actions/download-artifact@v4
-        with:
-          pattern: dist-*
-          path: dist
-          merge-multiple: true
+      - name: Download the release and check it
+        id: source
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "$GITHUB_REF" != refs/heads/main ]]; then
+            echo "::error::run this from main"
+            exit 1
+          fi
+          VERSION=${TAG#polars-cli-}
+          if [[ "$TAG" != polars-cli-* || ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::'$TAG' is not a polars-cli-<version> release"
+            exit 1
+          fi
+          if [[ "$(gh release view "$TAG" --repo "$SOURCE_REPO" --json isDraft,isPrerelease --jq '.isDraft or .isPrerelease')" != false ]]; then
+            echo "::error::$TAG is a draft or a pre-release"
+            exit 1
+          fi
+          gh release download "$TAG" --repo "$SOURCE_REPO" --dir assets
+          printf '%s\n' SHA256SUMS install.ps1 install.sh \
+            polars-cli-{aarch64,x86_64}-{apple-darwin,unknown-linux-gnu,unknown-linux-musl}.tar.gz \
+            polars-cli-{aarch64,x86_64}-pc-windows-msvc.zip | LC_ALL=C sort > expected
+          ls assets | LC_ALL=C sort | diff expected - || { echo "::error::$TAG does not hold exactly the expected files"; exit 1; }
+          cd assets
+          if grep -Evq '^[0-9a-f]{64}  [A-Za-z0-9._-]+$' SHA256SUMS; then
+            echo "::error::SHA256SUMS holds a line that is not a checksum"
+            exit 1
+          fi
+          awk '{ print $2 }' SHA256SUMS | LC_ALL=C sort | diff <(grep -vx SHA256SUMS ../expected) - || { echo "::error::SHA256SUMS does not list every file once"; exit 1; }
+          sha256sum --strict -c SHA256SUMS
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Publish to PyPI
-        if: inputs.dry-run == false
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          skip-existing: true
-          verbose: true
+      - name: Publish it here, not as Latest
+        id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          VERSION: ${{ steps.source.outputs.version }}
+        run: |
+          # From the list, so an API error is not taken for "no such release".
+          draft=$(gh api "repos/$GH_REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$VERSION\") | .draft")
+          case "$draft" in
+            "")
+              gh release create "$VERSION" --draft --latest=false --title "polars-cli $VERSION" --notes "Install with \`curl -LsSf https://install.polars.io/cli/$VERSION/install.sh | sh\`, or on Windows \`irm https://install.polars.io/cli/$VERSION/install.ps1 | iex\`. Built from https://github.com/$SOURCE_REPO/releases/tag/$TAG."
+              ;;
+            true) echo "Resuming the draft of an earlier run" ;;
+            false) echo "$VERSION is published already" ;;
+            *) echo "::error::more than one release named $VERSION"; exit 1 ;;
+          esac
+          if [[ "$draft" != false ]]; then
+            gh release upload "$VERSION" assets/* --clobber
+          fi
+          gh release download "$VERSION" --dir here
+          diff -r assets here || { echo "::error::the files here differ from $TAG"; exit 1; }
+          if [[ "$draft" != false ]]; then
+            gh release edit "$VERSION" --draft=false --latest=false
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::$VERSION was here already: this run checks it and leaves Latest as it is"
+          fi
 
-  publish-to-crates-io:
-    needs: [create-sdist, build-wheels]
-    environment:
-      name: release
-      url: https://crates.io/crates/polars-cli
+  check-version:
+    needs: [publish]
+    uses: pola-rs/polars/.github/workflows/check-polars-cli-install.yml@main
+    with:
+      version: ${{ needs.publish.outputs.version }}
+
+  make-latest:
+    needs: [publish, check-version]
+    if: needs.publish.outputs.new == 'true'
     runs-on: ubuntu-latest
-
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.sha }}
-
-      - name: Publish to crates.io
+      - name: Make it Latest, unless a newer version is
         env:
-          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
-        run: cargo publish ${{ inputs.dry-run && '--dry-run' || '' }}
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.publish.outputs.version }}
+        run: |
+          if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            echo "::warning::a re-run does not change Latest. To do it: gh release edit $VERSION --repo $GH_REPO --latest"
+            exit 0
+          fi
+          current=$(gh api "repos/$GH_REPO/releases/latest" --jq .tag_name)
+          newest=$(printf '%s\n%s\n' "$current" "$VERSION" | sort -V | tail -n 1)
+          if [[ "$newest" == "$VERSION" ]]; then
+            gh release edit "$VERSION" --latest
+          else
+            echo "::notice::$current is newer than $VERSION and stays Latest"
+          fi
 
-  publish-to-github:
-    needs: [publish-to-pypi, publish-to-crates-io, get-version]
-    environment:
-      name: release
-      url: https://github.com/pola-rs/polars-cli/releases
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.sha }}
-
-      - name: Download binaries
-        uses: actions/download-artifact@v4
-        with:
-          pattern: binary-*
-          path: binaries
-          merge-multiple: true
-
-      - name: Create GitHub release
-        id: github-release
-        uses: release-drafter/release-drafter@v6
-        with:
-          config-name: release-drafter.yml
-          name: ${{ needs.get-version.outputs.version }}
-          tag: ${{ needs.get-version.outputs.version }}
-          version: ${{ needs.get-version.outputs.version }}
-          prerelease: ${{ needs.get-version.outputs.is-prerelease }}
-          commitish: ${{ inputs.sha || github.sha }}
-          disable-autolabeler: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Upload binaries to GitHub release
-        run: gh release upload $TAG $FILES --clobber
-        env:
-          TAG: ${{ steps.github-release.outputs.tag_name }}
-          FILES: binaries/*
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Publish GitHub release
-        if: inputs.dry-run == false
-        run: gh release edit $TAG --draft=false
-        env:
-          TAG: ${{ steps.github-release.outputs.tag_name }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  check-latest:
+    needs: [make-latest]
+    uses: pola-rs/polars/.github/workflows/check-polars-cli-install.yml@main

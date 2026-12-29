@@ -1,17 +1,24 @@
 # polars CLI releases
 
-This repository holds the releases of `polars`, the command line tool that runs SQL on files with the
-Polars engine. Its source, issues and pull requests are in
+This repository holds the releases of `polars`, the command line tool that runs SQL on files with
+the Polars engine. Its source, issues and pull requests are in
 [pola-rs/polars](https://github.com/pola-rs/polars/tree/main/crates/polars-cli).
 
+Linux and macOS:
+
 ```shell
-# Linux and macOS
 curl -LsSf https://install.polars.io/cli/install.sh | sh
+```
 
-# Windows, in PowerShell
+Windows, in PowerShell:
+
+```powershell
 irm https://install.polars.io/cli/install.ps1 | iex
+```
 
-# Or with uv or pipx
+Any platform, with [uv](https://docs.astral.sh/uv/) (or `pipx install polars-cli`):
+
+```shell
 uv tool install polars-cli
 ```
 

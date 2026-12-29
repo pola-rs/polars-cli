@@ -1,95 +1,46 @@
-# Polars CLI
+# polars CLI releases
 
-> **The Polars CLI has moved to the main Polars repository.** It now lives there as
-> [`polars`](https://github.com/pola-rs/polars/tree/main/crates/polars-cli), starting with
-> polars-cli 0.10.0.
->
-> Install it with `uv tool install polars-cli` or `pipx install polars-cli`, or download a binary
-> from a `polars-cli-*` release on the [Polars releases page](https://github.com/pola-rs/polars/releases),
-> such as [polars-cli 0.10.0](https://github.com/pola-rs/polars/releases/tag/polars-cli-0.10.0).
-> Please open issues and pull requests in [pola-rs/polars](https://github.com/pola-rs/polars).
->
-> The documentation below is for
-> polars-cli 0.9.0 and earlier.
-
-[![Crates.io](https://img.shields.io/crates/v/polars-cli)](https://crates.io/crates/polars-cli)
-[![PyPI](https://img.shields.io/pypi/v/polars-cli)](https://pypi.org/project/polars-cli/)
-
-The Polars command line interface provides a convenient way to execute SQL commands using Polars as a backend.
-
-## Installation
-
-The recommended way to install the Polars CLI is by using [pip](https://pip.pypa.io/):
-
-```bash
-pip install polars-cli
-```
-
-This will install a pre-compiled binary and make it available on your path under `polars`.
-If you do not have Python available, you can download a suitable binary from the most recent [GitHub release](https://github.com/pola-rs/polars-cli/releases/latest/).
-
-Alternatively, you can install the Polars CLI using [cargo](https://doc.rust-lang.org/cargo/), which will compile the code from scratch:
-
-```bash
-cargo install --locked polars-cli
-```
-
-## Usage
-
-Running `polars` without any arguments will start an interactive shell in which you can run SQL commands.
+This repository holds the releases of `polars`, the command line tool that runs SQL on files with the
+Polars engine. Its source, issues and pull requests are in
+[pola-rs/polars](https://github.com/pola-rs/polars/tree/main/crates/polars-cli).
 
 ```shell
-$ polars
-Polars CLI version 0.4.0
-Type .help for help.
+# Linux and macOS
+curl -LsSf https://install.polars.io/cli/install.sh | sh
 
->> select * FROM read_csv('examples/datasets/foods.csv');
-┌────────────┬──────────┬────────┬──────────┐
-│ category   ┆ calories ┆ fats_g ┆ sugars_g │
-│ ---        ┆ ---      ┆ ---    ┆ ---      │
-│ str        ┆ i64      ┆ f64    ┆ i64      │
-╞════════════╪══════════╪════════╪══════════╡
-│ vegetables ┆ 45       ┆ 0.5    ┆ 2        │
-│ seafood    ┆ 150      ┆ 5.0    ┆ 0        │
-│ meat       ┆ 100      ┆ 5.0    ┆ 0        │
-│ fruit      ┆ 60       ┆ 0.0    ┆ 11       │
-│ …          ┆ …        ┆ …      ┆ …        │
-│ seafood    ┆ 200      ┆ 10.0   ┆ 0        │
-│ seafood    ┆ 200      ┆ 7.0    ┆ 2        │
-│ fruit      ┆ 60       ┆ 0.0    ┆ 11       │
-│ meat       ┆ 110      ┆ 7.0    ┆ 0        │
-└────────────┴──────────┴────────┴──────────┘
+# Windows, in PowerShell
+irm https://install.polars.io/cli/install.ps1 | iex
+
+# Or with uv or pipx
+uv tool install polars-cli
 ```
 
-Alternatively, SQL commands can be piped directly into the Polars CLI.
+To pin a version, put it in the URL: `https://install.polars.io/cli/0.10.0/install.sh`.
 
-```bash
-$ echo "SELECT category FROM read_csv('examples/datasets/foods.csv')" | polars
-┌────────────┐
-│ category   │
-│ ---        │
-│ str        │
-╞════════════╡
-│ vegetables │
-│ seafood    │
-│ meat       │
-│ fruit      │
-│ …          │
-│ seafood    │
-│ seafood    │
-│ fruit      │
-│ meat       │
-└────────────┘
+## Downloads
+
+Each [release](https://github.com/pola-rs/polars-cli/releases) has an archive per platform, the
+installers, and `SHA256SUMS`:
+
+```text
+https://github.com/pola-rs/polars-cli/releases/latest/download/polars-cli-<target>.tar.gz
+https://github.com/pola-rs/polars-cli/releases/download/<version>/polars-cli-<target>.tar.gz
+https://github.com/pola-rs/polars-cli/releases/download/<version>/SHA256SUMS
 ```
 
-## Features
+| Platform              | Target                       |
+| --------------------- | ---------------------------- |
+| Linux x86-64          | `x86_64-unknown-linux-gnu`   |
+| Linux x86-64, static  | `x86_64-unknown-linux-musl`  |
+| Linux arm64           | `aarch64-unknown-linux-gnu`  |
+| Linux arm64, static   | `aarch64-unknown-linux-musl` |
+| macOS Intel           | `x86_64-apple-darwin`        |
+| macOS Apple silicon   | `aarch64-apple-darwin`       |
+| Windows x86-64 (.zip) | `x86_64-pc-windows-msvc`     |
+| Windows arm64 (.zip)  | `aarch64-pc-windows-msvc`    |
 
-When compiling the Polars CLI from source, the following features can be enabled:
+The `gnu` builds need glibc 2.17 or newer; the static `musl` builds run on any Linux. The x86-64
+builds need AVX2, FMA and BMI2 (Intel since 2013, AMD since 2015).
 
-| Feature   | Description                                               |
-| --------- | --------------------------------------------------------- |
-| default   | The default feature set that includes all other features. |
-| highlight | Provides syntax highlighting                              |
-| parquet   | Enables reading and writing of Apache Parquet files.      |
-| json      | Enables reading and writing of JSON files.                |
-| ipc       | Enables reading and writing of IPC/Apache Arrow files     |
+The releases up to 0.9.0 are the earlier `polars-cli`, with an interactive shell. Its source is in
+this repository's history.

@@ -1,0 +1,29 @@
+name: Problem with a release file
+description: A download of this repository is missing, broken or fails its checksum.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This repository only holds the release files of the `polars` CLI. For bugs in `polars` itself
+        or in the install scripts, please open an issue in [pola-rs/polars](https://github.com/pola-rs/polars/issues).
+  - type: input
+    id: release
+    attributes:
+      label: Release
+      description: Such as 0.10.0.
+    validations:
+      required: true
+  - type: input
+    id: file
+    attributes:
+      label: File or URL
+      description: Such as polars-cli-x86_64-unknown-linux-gnu.tar.gz.
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What goes wrong
+      description: The command you ran and its output.
+    validations:
+      required: true

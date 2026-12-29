@@ -82,7 +82,7 @@ jobs:
           python -m polars-cli --version
 
       - name: Upload sdist
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist-sdist
           path: dist/*.tar.gz
@@ -162,7 +162,7 @@ jobs:
           python -m polars-cli --version
 
       - name: Upload wheel
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: dist-wheel-${{ matrix.os }}-${{ matrix.arch }}
           path: dist/*.whl
@@ -176,7 +176,7 @@ jobs:
           echo "filename=$ARCHIVE_FILENAME" >> $GITHUB_OUTPUT
 
       - name: Upload binary
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: binary-${{ matrix.os }}-${{ matrix.arch }}
           path: ${{ steps.archive.outputs.filename }}

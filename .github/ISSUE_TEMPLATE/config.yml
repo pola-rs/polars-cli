@@ -1,11 +1,5 @@
-# Ref: https://help.github.com/en/github/building-a-strong-community/configuring-issue-templates-for-your-repository#configuring-the-template-chooser
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
-- name: '❓ Question'
-  url: https://stackoverflow.com/questions/ask?tags=polars-cli
-  about: |
-    Ask a question about the Polars CLI on Stack Overflow.
-- name: '💬 Discord server'
-  url: https://discord.gg/4UfP5cfBE7
-  about: |
-    Chat with the community and Polars maintainers about the usage and development of the project.
+  - name: Polars CLI issues
+    url: https://github.com/pola-rs/polars/issues
+    about: The source of the Polars CLI lives in pola-rs/polars. Please open issues there.
